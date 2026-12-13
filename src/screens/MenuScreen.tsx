@@ -5,6 +5,7 @@ import {
   RefreshControl, ScrollView, Alert, TextInput, Modal,
 } from 'react-native';
 import MaterialIcon from '../lib/Icon';
+import { CheckInOutButton } from '../components/AppHeader';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useBranch, useSettings, useTranslation, useRole, useCall, useOrder } from '../hooks';
@@ -612,7 +613,7 @@ export default function MenuScreen({ route, navigation }: any) {
               <Text style={[styles.cancelText, isTablet && styles.tabletCartText]}>Cancel</Text>
             </Pressable>
             <Text style={[styles.screenTitle, isTablet && styles.tabletCartText]}>Menu</Text>
-            <View style={styles.headerSpacer} />
+            <CheckInOutButton />
             {isInCall && activeCallInfo && (
               <View style={styles.callStatus}>
                 <StatusPill onClose={() => { endCall(); navigation?.replace?.('/call-center'); }}>
@@ -744,7 +745,6 @@ const styles = StyleSheet.create({
   cancelButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 84 },
   cancelText: { color: COLORS.text, fontWeight: '700', fontSize: 15 },
   screenTitle: { color: COLORS.text, fontSize: 20, fontWeight: '800', flex: 1, textAlign: 'center' },
-  headerSpacer: { minWidth: 84 },
   callStatus: { width: '100%', marginTop: 8 },
 
   categoryBar: { paddingBottom: 10 },

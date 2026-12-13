@@ -7,6 +7,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MaterialIcon from '../lib/Icon';
 import { COLORS, TYPOGRAPHY, SPACING } from '../theme';
+import AppHeader from '../components/AppHeader';
 import { supabase, fetchDriverDailyOrders  } from '../lib/supabase';
 import {
   fetchDeliveryOrders, fetchCurrentBranchId, updateDeliveryOrderStatus,
@@ -229,66 +230,63 @@ const OrdersInDeliveryScreen = () => {
   const renderOrderItem = ({ item }: { item: OrderInDelivery }) => (
     <View style={styles.orderCard}>
       <View style={styles.orderHeader}>
-        <View style={styles.headerContent}>
-          <Text style={styles.orderId}>{item.address}</Text>
+        <View style={styles.orderIdentity}>
+          <Text style={styles.orderId}>{item.customer}</Text>
+          <Text style={styles.orderNumber}>{item.orderId}</Text>
         </View>
         <Text style={styles.total}>${item.total.toFixed(2)}</Text>
       </View>
 
-      <Text style={styles.driver}>{item.driver}</Text>
-
-      <View style={styles.addressRow}>
-        <Text style={styles.addressText}>{item.order_seq}</Text>
+      <View style={styles.deliveryInfo}>
+        <MaterialIcon name="person" size={16} color={COLORS.text.tertiary} />
+        <Text style={styles.driver}>{item.driver}</Text>
       </View>
-
-      <View style={styles.orderFooter}>
-        <View style={styles.footerItem}>
-          <Text style={styles.footerText}>{item.createdAt}</Text>
-        </View>
-      </View>
+      {!!item.address && <Text style={styles.addressText}>{item.address}</Text>}
 
       <View style={styles.actionsRow}>
+        <Text style={styles.footerText}>{item.createdAt}</Text>
         <TouchableOpacity
-          style={styles.iconBtn}
+          style={styles.viewButton}
           onPress={() => setDetailsOrderId(item.id)}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityLabel="View order details"
         >
-          <MaterialIcon name="visibility" size={22} color={COLORS.text.secondary} />
+          <MaterialIcon name="visibility" size={18} color={COLORS.text.secondary} />
+          <Text style={styles.viewButtonText}>Details</Text>
         </TouchableOpacity>
 
         {canManage && (
           <TouchableOpacity
-            style={styles.iconBtn}
+            style={styles.actionButton}
             onPress={() => openAssignModal(item.id)}
             disabled={isUpdating}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Reassign driver"
           >
-            <MaterialIcon name="send to" size={22} color={COLORS.info} />
+            <MaterialIcon name="send to" size={18} color={COLORS.primary.main} />
           </TouchableOpacity>
         )}
 
         {item.customerPhone ? (
           <TouchableOpacity
-            style={styles.iconBtn}
+            style={styles.actionButton}
             onPress={() => callClient(item.customerPhone)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Call client"
           >
-            <MaterialIcon name="call" size={22} color={COLORS.primary.main} />
+            <MaterialIcon name="call" size={18} color={COLORS.primary.main} />
           </TouchableOpacity>
         ) : null}
 
         {isDriver && (
           <TouchableOpacity
-            style={styles.iconBtn}
+            style={styles.actionButton}
             onPress={() => markDelivered(item.id)}
             disabled={isUpdating}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Mark delivered"
           >
-            <MaterialIcon name="check-circle" size={22} color={COLORS.success ?? '#16a34a'} />
+            <MaterialIcon name="check-circle" size={18} color={COLORS.success} />
           </TouchableOpacity>
         )}
       </View>
@@ -305,13 +303,7 @@ const OrdersInDeliveryScreen = () => {
   if (isLoading) {
     return (
       <View style={styles.container}>
-        <View style={styles.header}>
-          <MaterialIcon name="local-shipping" size={24} color={COLORS.info} />
-          <View style={styles.headerText}>
-            <Text style={styles.headerTitle}>Orders in Delivery</Text>
-            <Text style={styles.headerSubtitle}>Loading orders…</Text>
-          </View>
-        </View>
+        <AppHeader title="In delivery" subtitle="Loading orders…" />
         <View style={styles.loadingContainer}><ActivityIndicator size="large" color={COLORS.primary.main} /></View>
       </View>
     );
@@ -319,17 +311,12 @@ const OrdersInDeliveryScreen = () => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <MaterialIcon name="local-shipping" size={24} color={COLORS.info} />
-        <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>Orders in Delivery</Text>
-          <Text style={styles.headerSubtitle}>
-            {isDriver
-              ? `${dailyStats.count} assigned today • $${dailyStats.total.toFixed(2)}`
-              : `${orders.length} orders on the way`}
-          </Text>
-        </View>
-      </View>
+      <AppHeader
+        title="In delivery"
+        subtitle={isDriver
+          ? `${dailyStats.count} assigned today • $${dailyStats.total.toFixed(2)}`
+          : `${orders.length} orders on the way`}
+      />
 
       {error ? (
         <View style={styles.errorContainer}><Text style={styles.errorText}>{error}</Text></View>
@@ -389,25 +376,21 @@ const OrdersInDeliveryScreen = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background.primary },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.lg, paddingVertical: SPACING.lg, backgroundColor: COLORS.surface.primary, borderBottomWidth: 1, borderBottomColor: COLORS.border.medium },
-  headerText: { marginLeft: SPACING.md, flex: 1 },
-  headerTitle: { fontSize: TYPOGRAPHY.fontSize.lg, fontWeight: TYPOGRAPHY.fontWeight.semibold as any, color: COLORS.text.primary },
-  headerSubtitle: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginTop: SPACING.xs },
-  listContent: { padding: SPACING.lg },
-  orderCard: { backgroundColor: COLORS.surface.primary, borderRadius: 8, padding: SPACING.md, marginBottom: SPACING.md, borderLeftWidth: 4, borderLeftColor: COLORS.info },
+  listContent: { width: '100%', maxWidth: 900, alignSelf: 'center', padding: SPACING.lg },
+  orderCard: { backgroundColor: COLORS.surface.primary, borderRadius: 12, padding: SPACING.md, marginBottom: SPACING.md, borderWidth: 1, borderColor: COLORS.border.light, borderLeftWidth: 4, borderLeftColor: COLORS.info },
   orderHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
-  headerContent: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  orderIdentity: { flex: 1, marginRight: SPACING.md },
   orderId: { fontSize: TYPOGRAPHY.fontSize.md, fontWeight: TYPOGRAPHY.fontWeight.semibold as any, color: COLORS.text.primary },
-  customer: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginTop: SPACING.xs },
-  driver: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary, marginTop: SPACING.xs },
+  orderNumber: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary, marginTop: 2 },
+  deliveryInfo: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.xs },
+  driver: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.secondary, marginLeft: SPACING.xs },
   total: { fontSize: TYPOGRAPHY.fontSize.lg, fontWeight: TYPOGRAPHY.fontWeight.bold as any, color: COLORS.primary.main },
-  addressRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: SPACING.sm },
-  addressText: { flex: 1, fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginLeft: 6 },
-  orderFooter: { flexDirection: 'row', justifyContent: 'space-between' },
-  footerItem: { flexDirection: 'row', alignItems: 'center' },
-  footerText: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary, marginLeft: SPACING.xs },
-  actionsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: SPACING.md, paddingTop: SPACING.sm, borderTopWidth: 1, borderTopColor: COLORS.border.medium },
-  iconBtn: { padding: 8, borderRadius: 6 },
+  addressText: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginBottom: SPACING.sm },
+  footerText: { flex: 1, fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary },
+  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginTop: SPACING.sm, paddingTop: SPACING.sm, borderTopWidth: 1, borderTopColor: COLORS.border.light },
+  viewButton: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md, borderRadius: 8, backgroundColor: COLORS.background.primary },
+  viewButtonText: { color: COLORS.text.secondary, fontSize: TYPOGRAPHY.fontSize.xs, fontWeight: TYPOGRAPHY.fontWeight.medium as any },
+  actionButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: COLORS.background.primary },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: SPACING.lg },
   errorText: { color: COLORS.error, fontSize: TYPOGRAPHY.fontSize.sm, textAlign: 'center' },

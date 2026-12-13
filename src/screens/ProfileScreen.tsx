@@ -1,11 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import * as Location from 'expo-location';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert } from 'react-native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import MaterialIcon from '../lib/Icon';
 import { supabase } from '../services/supabase';
-import { toggleCheckInOut } from '../lib/session';
 import { COLORS, TYPOGRAPHY, SPACING } from '../theme';
+import AppHeader from '../components/AppHeader';
+import { useWorkSession } from '../hooks/useWorkSession';
 
 type UserData = {
   profile_id: string;
@@ -20,7 +20,7 @@ type UserData = {
 type WorkSession = {
   id: string;
   check_in_time: string;
-  check_out_time?: string;
+  check_out_time?: string | null;
   break_duration?: number | null;
 };
 
@@ -28,26 +28,8 @@ const ProfileScreen = () => {
   const [userData, setUserData] = useState<UserData | null>(null);
   const [workSessions, setWorkSessions] = useState<WorkSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isCheckingInOut, setIsCheckingInOut] = useState(false);
-  const [todaySession, setTodaySession] = useState<WorkSession | null>(null);
-  const [checkInLoading, setCheckInLoading] = useState(false);
   const navigation = useNavigation();
-
-  const refreshTodaySession = useCallback(async (employeeId?: string | null) => {
-    const empId = employeeId ?? userData?.employee_id;
-    if (!empId) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const { data, error } = await supabase
-      .from('employee_work_sessions')
-      .select('*')
-      .eq('employee_id', empId)
-      .gte('check_in_time', `${today}T00:00:00`)
-      .order('check_in_time', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) console.warn('refreshTodaySession error:', error.message);
-    setTodaySession(data || null);
-  }, [userData?.employee_id]);
+  const { todaySession, isCheckedIn } = useWorkSession();
 
   const loadRecentSessions = useCallback(async (employeeId: string) => {
     const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -63,65 +45,6 @@ const ProfileScreen = () => {
     }
     if (data) setWorkSessions(data);
   }, []);
-
-  const getCurrentLocation = async () => {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') {
-      throw new Error('Location permission denied. Please enable location to check in/out.');
-    }
-    // Check that location services are on
-    const enabled = await Location.hasServicesEnabledAsync();
-    if (!enabled) {
-      throw new Error('Location services are disabled. Please turn on GPS.');
-    }
-    const pos = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.High,
-    });
-    return {
-      latitude: pos.coords.latitude,
-      longitude: pos.coords.longitude,
-      accuracy: pos.coords.accuracy ?? null,
-    };
-  };
-
-  const handleToggleCheckInOut = async () => {
-    if (!userData?.employee_id || !userData?.branch_id) {
-      Alert.alert('Missing info', 'Employee or branch not loaded yet.');
-      return;
-    }
-
-    try {
-      setCheckInLoading(true);
-
-      // Pre-warm permissions so the adapter sees 'granted'
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission required', 'Please enable location access to check in/out.');
-        return;
-      }
-
-      const servicesOn = await Location.hasServicesEnabledAsync();
-      if (!servicesOn) {
-        Alert.alert('Location off', 'Please turn on location services and try again.');
-        return;
-      }
-
-      const result = await toggleCheckInOut(
-        userData.employee_id,
-        userData.branch_id,
-        'manual'
-      );
-
-      // Refresh UI
-      await refreshTodaySession();
-      await loadRecentSessions(userData.employee_id);
-    } catch (err: any) {
-      console.error('toggleCheckInOut error:', err);
-      Alert.alert('Check-in failed', err?.message ?? 'Unknown error');
-    } finally {
-      setCheckInLoading(false);
-    }
-  };
 
   const handleLogout = async () => {
     try {
@@ -188,10 +111,6 @@ const ProfileScreen = () => {
         };
         setUserData(resolved);
 
-        if (employeeId) {
-          await loadRecentSessions(employeeId);
-          await refreshTodaySession(employeeId);
-        }
       } catch (error: any) {
         console.error('Error loading user data:', error);
         Alert.alert('Error', 'Failed to load user profile');
@@ -201,7 +120,13 @@ const ProfileScreen = () => {
     };
 
     loadUserData();
-    }, [loadRecentSessions, refreshTodaySession]);
+    }, []);
+
+    useFocusEffect(useCallback(() => {
+      if (userData?.employee_id) {
+        void loadRecentSessions(userData.employee_id);
+      }
+    }, [loadRecentSessions, userData?.employee_id]));
 
     const groupedSessions = React.useMemo(() => {
       const groups: Record<string, WorkSession[]> = {};
@@ -215,6 +140,7 @@ const ProfileScreen = () => {
     if (isLoading) {
       return (
         <View style={styles.container}>
+          <AppHeader title="Profile" subtitle="Loading profile…" />
           <Text style={styles.loadingText}>Loading...</Text>
         </View>
       );
@@ -223,12 +149,11 @@ const ProfileScreen = () => {
     if (!userData) {
       return (
         <View style={styles.container}>
+          <AppHeader title="Profile" subtitle="Profile unavailable" />
           <Text style={styles.loadingText}>No user data available</Text>
         </View>
       );
     }
-
-    const isCheckedIn = !!(todaySession && !todaySession.check_out_time);
 
     const getSessionHours = (s: WorkSession): number => {
       if (!s.check_out_time) return 0;
@@ -245,97 +170,107 @@ const ProfileScreen = () => {
     const formatMoney = (n: number) => `$${n.toFixed(2)}`;
 
   return (
-    <ScrollView contentContainerStyle={styles.scrollContainer}>
-      <View style={styles.headerContainer}>
-        <Text style={styles.header}>User Profile</Text>
-        <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-          <MaterialIcon name="logout" size={24} color={COLORS.error} />
-        </TouchableOpacity>
-      </View>
+    <View style={styles.container}>
+      <AppHeader title="Profile" subtitle={userData.full_name || userData.email} />
+      <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <View style={styles.content}>
+          <View style={styles.profileCard}>
+            <View style={styles.avatar}>
+              <MaterialIcon name="person" size={30} color={COLORS.primary.main} />
+            </View>
+            <View style={styles.profileIdentity}>
+              <Text style={styles.profileName}>{userData.full_name || 'User'}</Text>
+              <Text style={styles.profileRole}>{userData.primary_role || 'Team member'}</Text>
+            </View>
+          </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionHeader}>Check In/Out</Text>
-        <View style={styles.shiftCard}>
-          <Text style={styles.shiftStatus}>{isCheckedIn ? '✓ Checked In' : '○ Checked Out'}</Text>
-          <TouchableOpacity
-            style={[styles.shiftButton, isCheckedIn ? styles.shiftButtonActive : styles.shiftButtonInactive]}
-            onPress={handleToggleCheckInOut}
-            disabled={isCheckingInOut || !userData.employee_id}
-            activeOpacity={0.7}
-          >
-            {isCheckingInOut ? (
-              <ActivityIndicator color={COLORS.text.primary} size="small" />
-            ) : (
-              <>
-                <MaterialIcon name={isCheckedIn ? 'logout' : 'login'} size={20} color={COLORS.text.primary} />
-                <Text style={styles.shiftButtonText}>{isCheckedIn ? 'Check Out' : 'Check In'}</Text>
-              </>
-            )}
-          </TouchableOpacity>
-          {!userData.employee_id && (
-            <Text style={styles.lastEvent}>No employee record found for {userData.email}</Text>
-          )}
-          {todaySession && (
-            <>
-              <Text style={styles.lastEvent}>
-                Check-in: {new Date(todaySession.check_in_time).toLocaleTimeString()}
-              </Text>
-              {todaySession.check_out_time && (
-                <Text style={styles.lastEvent}>
-                  Check-out: {new Date(todaySession.check_out_time).toLocaleTimeString()}
-                  {todaySession?.check_out_time && (
-                    <Text style={styles.lastEvent}>
-                      Hours: {getSessionHours(todaySession)} h • Earnings: {formatMoney(getSessionEarnings(todaySession))}
-                    </Text>
-                  )}
-                </Text>
-              )}
-            </>
-          )}
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionHeader}>User Information</Text>
-        <Text style={styles.text}>Name: {userData.full_name || 'User'}</Text>
-        <Text style={styles.text}>Email: {userData.email}</Text>
-        {userData.primary_role && <Text style={styles.text}>Role: {userData.primary_role}</Text>}
-        {userData.branch_id && <Text style={styles.text}>Branch: {userData.branch_id}</Text>}
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionHeader}>Work Sessions</Text>
-        {groupedSessions.length > 0 ? (
-          groupedSessions.map(([day, sessions]) => {
-            const dayHours = sessions.reduce((sum, s) => sum + getSessionHours(s), 0);
-            const dayEarnings = sessions.reduce((sum, s) => sum + getSessionEarnings(s), 0);
-            return (
-              <View key={day} style={{ marginBottom: SPACING.md }}>
-                {sessions.map((session) => (
-                  <View key={session.id} style={styles.workHistoryItem}>
-                    <Text style={styles.workTitle}>
-                      Check-in: {new Date(session.check_in_time).toLocaleString()}
-                    </Text>
-                    <Text style={styles.workTitle}>
-                      {session.check_out_time
-                        ? `Check-out: ${new Date(session.check_out_time).toLocaleString()}`
-                        : 'Check-out: —'}
-                    </Text>
-                    {session.check_out_time && (
-                      <Text style={styles.workDate}>
-                        Hours: {getSessionHours(session).toFixed(2)} h • Earnings: {formatMoney(getSessionEarnings(session))}
-                      </Text>
-                    )}
-                  </View>
-                ))}
+          <View style={styles.section}>
+            <Text style={styles.sectionHeader}>Personal information</Text>
+            <View style={styles.infoCard}>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Email</Text>
+                <Text style={styles.infoValue}>{userData.email}</Text>
               </View>
-            );
-          })
-        ) : (
-          <Text style={styles.text}>No work sessions available</Text>
-        )}
-      </View>
-    </ScrollView>
+              {!!userData.branch_id && (
+                <View style={[styles.infoRow, styles.lastInfoRow]}>
+                  <Text style={styles.infoLabel}>Branch</Text>
+                  <Text style={styles.infoValue}>{userData.branch_id}</Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionHeader}>Check in / out</Text>
+            <View style={styles.shiftCard}>
+              <View style={styles.shiftHeading}>
+                <View style={[styles.statusDot, isCheckedIn && styles.statusDotActive]} />
+                <Text style={styles.shiftStatus}>{isCheckedIn ? 'Checked in' : 'Checked out'}</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.logoutButton}
+                onPress={handleLogout}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Log out"
+              >
+                <MaterialIcon name="logout" size={18} color={COLORS.error} />
+                <Text style={styles.logoutButtonText}>Log out</Text>
+              </TouchableOpacity>
+              {!userData.employee_id && (
+                <Text style={styles.lastEvent}>No employee record found for {userData.email}</Text>
+              )}
+              {todaySession && (
+                <View style={styles.sessionSummary}>
+                  <Text style={styles.lastEvent}>
+                    Checked in at {new Date(todaySession.check_in_time).toLocaleTimeString()}
+                  </Text>
+                  {todaySession.check_out_time && (
+                    <>
+                      <Text style={styles.lastEvent}>
+                        Checked out at {new Date(todaySession.check_out_time).toLocaleTimeString()}
+                      </Text>
+                      <Text style={styles.lastEvent}>
+                        {getSessionHours(todaySession)} h · {formatMoney(getSessionEarnings(todaySession))}
+                      </Text>
+                    </>
+                  )}
+                </View>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionHeader}>Recent work sessions</Text>
+            {groupedSessions.length > 0 ? (
+              groupedSessions.map(([day, sessions]) => (
+                <View key={day} style={styles.sessionGroup}>
+                  <Text style={styles.sessionDay}>{new Date(`${day}T00:00:00`).toLocaleDateString()}</Text>
+                  {sessions.map((session) => (
+                    <View key={session.id} style={styles.workHistoryItem}>
+                      <Text style={styles.workTitle}>
+                        {new Date(session.check_in_time).toLocaleTimeString()} – {session.check_out_time
+                          ? new Date(session.check_out_time).toLocaleTimeString()
+                          : 'In progress'}
+                      </Text>
+                      {session.check_out_time && (
+                        <Text style={styles.workDate}>
+                          {getSessionHours(session).toFixed(2)} h · {formatMoney(getSessionEarnings(session))}
+                        </Text>
+                      )}
+                    </View>
+                  ))}
+                </View>
+              ))
+            ) : (
+              <View style={styles.infoCard}>
+                <Text style={styles.text}>No work sessions available</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
   );
 };
 
@@ -348,55 +283,68 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.xl,
     backgroundColor: COLORS.background.primary,
   },
-  headerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.lg,
-  },
-  header: {
-    fontSize: TYPOGRAPHY.fontSize.xxl,
-    fontWeight: TYPOGRAPHY.fontWeight.bold as any,
-    color: COLORS.text.primary,
-    flex: 1,
-  },
-  logoutButton: { padding: SPACING.md, marginLeft: SPACING.md },
-  section: { marginBottom: SPACING.xl },
-  shiftCard: {
-    backgroundColor: COLORS.surface.secondary,
-    borderRadius: 8,
-    padding: SPACING.md,
-    borderLeftWidth: 4,
-    borderLeftColor: COLORS.primary.main,
-  },
-  shiftStatus: {
-    fontSize: TYPOGRAPHY.fontSize.lg,
-    fontWeight: TYPOGRAPHY.fontWeight.semibold as any,
-    color: COLORS.text.primary,
-    marginBottom: SPACING.md,
-  },
-  shiftButton: {
+  content: { width: '100%', maxWidth: 760, alignSelf: 'center' },
+  logoutButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.lg,
-    borderRadius: 6,
+    gap: SPACING.sm,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border.light,
+    backgroundColor: COLORS.background.primary,
     marginBottom: SPACING.md,
   },
-  shiftButtonActive: { backgroundColor: COLORS.error },
-  shiftButtonInactive: { backgroundColor: COLORS.primary.main },
-  shiftButtonText: {
+  logoutButtonText: { color: COLORS.error, fontSize: TYPOGRAPHY.fontSize.sm, fontWeight: TYPOGRAPHY.fontWeight.semibold as any },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface.primary,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border.light,
+    padding: SPACING.lg,
+    marginBottom: SPACING.xl,
+  },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primary.light,
+  },
+  profileIdentity: { marginLeft: SPACING.md, flex: 1 },
+  profileName: { color: COLORS.text.primary, fontSize: TYPOGRAPHY.fontSize.lg, fontWeight: TYPOGRAPHY.fontWeight.semibold as any },
+  profileRole: { color: COLORS.text.tertiary, fontSize: TYPOGRAPHY.fontSize.sm, marginTop: SPACING.xs },
+  section: { marginBottom: SPACING.xl },
+  infoCard: { backgroundColor: COLORS.surface.primary, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border.light, paddingHorizontal: SPACING.lg },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: SPACING.md, paddingVertical: SPACING.md, borderBottomWidth: 1, borderBottomColor: COLORS.border.light },
+  lastInfoRow: { borderBottomWidth: 0 },
+  infoLabel: { color: COLORS.text.tertiary, fontSize: TYPOGRAPHY.fontSize.sm },
+  infoValue: { flex: 1, textAlign: 'right', color: COLORS.text.primary, fontSize: TYPOGRAPHY.fontSize.sm },
+  shiftCard: {
+    backgroundColor: COLORS.surface.primary,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border.light,
+    padding: SPACING.lg,
+  },
+  shiftHeading: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.md },
+  statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.text.disabled, marginRight: SPACING.sm },
+  statusDotActive: { backgroundColor: COLORS.primary.main },
+  shiftStatus: {
     fontSize: TYPOGRAPHY.fontSize.md,
     fontWeight: TYPOGRAPHY.fontWeight.semibold as any,
     color: COLORS.text.primary,
-    marginLeft: SPACING.sm,
   },
   lastEvent: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.tertiary, fontStyle: 'italic' },
+  sessionSummary: { borderTopWidth: 1, borderTopColor: COLORS.border.light, paddingTop: SPACING.md, gap: SPACING.xs },
   sectionHeader: {
-    fontSize: TYPOGRAPHY.fontSize.lg,
+    fontSize: TYPOGRAPHY.fontSize.md,
     fontWeight: TYPOGRAPHY.fontWeight.semibold as any,
-    color: COLORS.text.secondary,
+    color: COLORS.text.primary,
     marginBottom: SPACING.md,
   },
   text: {
@@ -407,18 +355,20 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   workHistoryItem: {
-    backgroundColor: COLORS.surface.secondary,
-    borderRadius: 8,
+    backgroundColor: COLORS.surface.primary,
+    borderRadius: 10,
     padding: SPACING.md,
-    marginBottom: SPACING.md,
-    borderLeftWidth: 4,
-    borderLeftColor: COLORS.primary.main,
-  },
-  workTitle: {
-    fontSize: TYPOGRAPHY.fontSize.md,
-    fontWeight: TYPOGRAPHY.fontWeight.semibold as any,
-    color: COLORS.text.primary,
     marginBottom: SPACING.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border.light,
+  },
+  sessionGroup: { marginBottom: SPACING.md },
+  sessionDay: { color: COLORS.text.tertiary, fontSize: TYPOGRAPHY.fontSize.xs, fontWeight: TYPOGRAPHY.fontWeight.semibold as any, marginBottom: SPACING.sm },
+  workTitle: {
+    fontSize: TYPOGRAPHY.fontSize.sm,
+    fontWeight: TYPOGRAPHY.fontWeight.medium as any,
+    color: COLORS.text.primary,
+    marginBottom: SPACING.xs,
   },
   workDate: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.tertiary },
   loadingText: { fontSize: TYPOGRAPHY.fontSize.md, color: COLORS.text.tertiary },

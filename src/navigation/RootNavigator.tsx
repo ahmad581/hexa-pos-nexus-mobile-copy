@@ -5,6 +5,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import LoginScreen from '../screens/LoginScreen';
 import MainTabNavigator from './MainTabNavigator';
 import MenuScreen from '../screens/MenuScreen';
+import { WorkSessionProvider } from '../hooks/useWorkSession';
 
 export type RootStackParamList = {
   Login: undefined;
@@ -22,11 +23,13 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 export function RootNavigator() {
   return (
     <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Login" component={LoginScreen} />
-        <Stack.Screen name="App" component={MainTabNavigator} />
-        <Stack.Screen name="Menu" component={MenuScreen} />
-      </Stack.Navigator>
+      <WorkSessionProvider>
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="Login" component={LoginScreen} />
+          <Stack.Screen name="App" component={MainTabNavigator} />
+          <Stack.Screen name="Menu" component={MenuScreen} />
+        </Stack.Navigator>
+      </WorkSessionProvider>
     </NavigationContainer>
   );
 }

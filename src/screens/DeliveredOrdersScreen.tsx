@@ -6,6 +6,7 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import MaterialIcon from '../lib/Icon';
 import { COLORS, TYPOGRAPHY, SPACING } from '../theme';
+import AppHeader from '../components/AppHeader';
 import { supabase } from '../lib/supabase';
 import {
   fetchDeliveryOrders, fetchCurrentBranchId, updateDeliveryOrderStatus,
@@ -275,23 +276,29 @@ const DeliveredOrdersScreen = () => {
   const renderOrderItem = ({ item }: { item: DeliveredOrder }) => (
     <View style={styles.orderCard}>
       <View style={styles.orderHeader}>
-        <View style={styles.headerContent}>
-          <Text style={styles.orderId}>{item.address}</Text>
+        <View style={styles.orderIdentity}>
+          <Text style={styles.orderId}>{item.customer}</Text>
+          <Text style={styles.orderNumber}>{item.orderId}</Text>
         </View>
         <Text style={styles.total}>${item.total.toFixed(2)}</Text>
       </View>
-      <Text style={styles.driver}>{item.driver}</Text>
-      <View style={styles.addressRow}><Text style={styles.addressText}>{item.order_seq}</Text></View>
-      <View style={styles.orderFooter}><View style={styles.footerLeft}><Text style={styles.deliveredAt}>{item.createdAt}</Text></View></View>
+      <View style={styles.deliveryInfo}>
+        <MaterialIcon name="person" size={16} color={COLORS.text.tertiary} />
+        <Text style={styles.driver}>{item.driver}</Text>
+        <View style={styles.deliveredBadge}><Text style={styles.deliveredBadgeText}>Delivered</Text></View>
+      </View>
+      {!!item.address && <Text style={styles.addressText}>{item.address}</Text>}
       <View style={styles.actionsRow}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => setDetailsOrderId(item.id)}
+        <Text style={styles.deliveredAt}>{item.deliveredAt || item.createdAt}</Text>
+        <TouchableOpacity style={styles.viewButton} onPress={() => setDetailsOrderId(item.id)}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="View order details">
-          <MaterialIcon name="visibility" size={22} color={COLORS.text.secondary} />
+          <MaterialIcon name="visibility" size={18} color={COLORS.text.secondary} />
+          <Text style={styles.viewButtonText}>Details</Text>
         </TouchableOpacity>
         {canManage && (
-          <TouchableOpacity style={styles.moreBtn} onPress={() => setActionOrderId(item.id)}
+          <TouchableOpacity style={styles.actionButton} onPress={() => setActionOrderId(item.id)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <MaterialIcon name="more-vert" size={22} color={COLORS.text.secondary} />
+            <MaterialIcon name="more-vert" size={18} color={COLORS.text.secondary} />
           </TouchableOpacity>
         )}
       </View>
@@ -299,17 +306,16 @@ const DeliveredOrdersScreen = () => {
   );
 
   const renderHeader = (subtitle: string) => (
-    <View style={styles.header}>
-      <MaterialIcon name="check-circle" size={24} color={COLORS.success} />
-      <View style={styles.headerText}>
-        <Text style={styles.headerTitle}>Delivered Orders</Text>
-        <Text style={styles.headerSubtitle}>{subtitle}</Text>
-      </View>
-      <TouchableOpacity style={styles.calcBtn} onPress={openCalculator}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Open driver earnings calculator">
-        <MaterialIcon name="calculate" size={24} color={COLORS.primary.main} />
-      </TouchableOpacity>
-    </View>
+    <AppHeader
+      title="Delivered"
+      subtitle={subtitle}
+      rightAction={(
+        <TouchableOpacity style={styles.calcBtn} onPress={openCalculator}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Open driver earnings calculator">
+          <MaterialIcon name="calculate" size={22} color={COLORS.primary.main} />
+        </TouchableOpacity>
+      )}
+    />
   );
 
   if (isLoading) {
@@ -477,28 +483,24 @@ const DeliveredOrdersScreen = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background.primary },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.lg, paddingVertical: SPACING.lg, backgroundColor: COLORS.surface.primary, borderBottomWidth: 1, borderBottomColor: COLORS.border.medium },
-  headerText: { marginLeft: SPACING.md, flex: 1 },
-  headerTitle: { fontSize: TYPOGRAPHY.fontSize.lg, fontWeight: TYPOGRAPHY.fontWeight.semibold as any, color: COLORS.text.primary },
-  headerSubtitle: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginTop: SPACING.xs },
-  calcBtn: { padding: 8, borderRadius: 6 },
-  listContent: { padding: SPACING.lg },
-  orderCard: { backgroundColor: COLORS.surface.primary, borderRadius: 8, padding: SPACING.md, marginBottom: SPACING.md, borderLeftWidth: 4, borderLeftColor: COLORS.success },
+  calcBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: COLORS.background.primary },
+  listContent: { width: '100%', maxWidth: 900, alignSelf: 'center', padding: SPACING.lg },
+  orderCard: { backgroundColor: COLORS.surface.primary, borderRadius: 12, padding: SPACING.md, marginBottom: SPACING.md, borderWidth: 1, borderColor: COLORS.border.light, borderLeftWidth: 4, borderLeftColor: COLORS.success },
   orderHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
-  headerContent: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  orderIdentity: { flex: 1, marginRight: SPACING.md },
   orderId: { fontSize: TYPOGRAPHY.fontSize.md, fontWeight: TYPOGRAPHY.fontWeight.semibold as any, color: COLORS.text.primary },
-  customer: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginTop: SPACING.xs },
-  driver: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary, marginTop: SPACING.xs },
+  orderNumber: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary, marginTop: 2 },
+  deliveryInfo: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.xs },
+  driver: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.secondary, marginLeft: SPACING.xs },
+  deliveredBadge: { marginLeft: 'auto', borderRadius: 6, backgroundColor: COLORS.primary.light, paddingHorizontal: SPACING.sm, paddingVertical: 2 },
+  deliveredBadgeText: { color: COLORS.primary.dark, fontSize: 10, fontWeight: TYPOGRAPHY.fontWeight.semibold as any },
   total: { fontSize: TYPOGRAPHY.fontSize.lg, fontWeight: TYPOGRAPHY.fontWeight.bold as any, color: COLORS.primary.main, marginRight: SPACING.sm, alignSelf: 'flex-end' },
-  moreBtn: { padding: 4 },
-  addressRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: SPACING.sm },
-  addressText: { flex: 1, fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginLeft: 6 },
-  orderFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  footerLeft: { flex: 1 },
-  itemsCount: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary },
-  deliveredAt: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary, marginTop: SPACING.xs },
-  actionsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: SPACING.md, paddingTop: SPACING.sm, borderTopWidth: 1, borderTopColor: COLORS.border.medium },
-  iconBtn: { padding: 8, borderRadius: 6 },
+  addressText: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginBottom: SPACING.sm },
+  deliveredAt: { flex: 1, fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary },
+  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginTop: SPACING.sm, paddingTop: SPACING.sm, borderTopWidth: 1, borderTopColor: COLORS.border.light },
+  viewButton: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md, borderRadius: 8, backgroundColor: COLORS.background.primary },
+  viewButtonText: { color: COLORS.text.secondary, fontSize: TYPOGRAPHY.fontSize.xs, fontWeight: TYPOGRAPHY.fontWeight.medium as any },
+  actionButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: COLORS.background.primary },
   dateFieldWrap: { flex: 1 },
   dateFieldLabel: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginBottom: 4 },
   dateFieldBtn: {

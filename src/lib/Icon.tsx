@@ -8,6 +8,7 @@ type Props = {
 };
 
 const emojiMap: Record<string, string> = {
+  menu: '☰',
   logout: 'logout',
   check: '✓',
   login: '🔓',

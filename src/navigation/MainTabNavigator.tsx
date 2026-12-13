@@ -1,6 +1,7 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
 import { THEME } from '../theme';
 
 import ProfileScreen from '../screens/ProfileScreen';
@@ -22,16 +23,17 @@ export type TabParamList = {
 
 const Tab = createBottomTabNavigator<TabParamList>();
 
-const iconMap: Record<string, string> = {
-  Profile: '👤',
-  Pending: '⏳',
-  InDelivery: '🚚',
-  Delivered: '✅',
-  Tables: '🍽️',
+type MaterialIconName = React.ComponentProps<typeof MaterialIcons>['name'];
+
+const iconMap: Record<string, MaterialIconName> = {
+  Pending: 'schedule',
+  InDelivery: 'local-shipping',
+  Delivered: 'check-circle',
+  Tables: 'table-restaurant',
 };
 
-function TabBarIcon({ color, route }: { color: string; route: any }) {
-  return <Text style={[styles.icon, { color }]}>{iconMap[route.name] ?? '•'}</Text>;
+function TabBarIcon({ color, route }: { color: string; route: { name: string } }) {
+  return <MaterialIcons name={iconMap[route.name] ?? 'circle'} size={18} color={color} />;
 }
 
 export default function MainTabNavigator() {
@@ -54,10 +56,10 @@ export default function MainTabNavigator() {
 
   // Decide which tabs to show based on role
   const tabs = useMemo(() => {
-    if (isSuperManager || isManager) return ['Profile', 'Pending', 'InDelivery', 'Delivered', 'Tables'];
-    if (isHallManager) return ['Profile', 'Tables'];
-    if (isDriverManager) return ['Profile', 'Pending', 'InDelivery', 'Delivered'];
-    if (isDriver) return ['Profile', 'InDelivery'];
+    if (isSuperManager || isManager) return ['Pending', 'InDelivery', 'Delivered', 'Tables', 'Profile'];
+    if (isHallManager) return ['Tables', 'Profile'];
+    if (isDriverManager) return ['Pending', 'InDelivery', 'Delivered', 'Profile'];
+    if (isDriver) return ['InDelivery', 'Profile'];
     return ['Profile'];
   }, [isManager, isSuperManager, isHallManager, isDriverManager, isDriver]);
 
@@ -66,6 +68,7 @@ export default function MainTabNavigator() {
       screenOptions={({ route }: { route: any }) => ({
         headerShown: false,
         tabBarLabelStyle: styles.tabLabel,
+        tabBarIconStyle: styles.tabIcon,
         tabBarStyle: styles.tabBar,
         tabBarActiveTintColor: THEME.colors.primary.main,
         tabBarInactiveTintColor: THEME.colors.text.tertiary,
@@ -74,28 +77,26 @@ export default function MainTabNavigator() {
         ),
       })}
     >
-      {tabs.includes('Profile') && <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: '' }} />}
-      {tabs.includes('Pending') && <Tab.Screen name="Pending" component={PendingOrdersScreen} options={{ title: '' }} />}
-      {tabs.includes('InDelivery') && <Tab.Screen name="InDelivery" component={OrdersInDeliveryScreen} options={{ title: '' }} />}
-      {tabs.includes('Delivered') && <Tab.Screen name="Delivered" component={DeliveredOrdersScreen} options={{ title: '' }} />}
-      {tabs.includes('Tables') && <Tab.Screen name="Tables" component={TablesScreen} options={{ title: '' }} />}
+      {tabs.includes('Pending') && <Tab.Screen name="Pending" component={PendingOrdersScreen} options={{ tabBarLabel: 'Pending' }} />}
+      {tabs.includes('InDelivery') && <Tab.Screen name="InDelivery" component={OrdersInDeliveryScreen} options={{ tabBarLabel: 'In delivery' }} />}
+      {tabs.includes('Delivered') && <Tab.Screen name="Delivered" component={DeliveredOrdersScreen} options={{ tabBarLabel: 'Delivered' }} />}
+      {tabs.includes('Tables') && <Tab.Screen name="Tables" component={TablesScreen} options={{ tabBarLabel: 'Tables' }} />}
+      {tabs.includes('Profile') && <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarItemStyle: { display: 'none' } }} />}
     </Tab.Navigator>
   );
 }
 
 const styles = StyleSheet.create({
   tabBar: {
-    height: 70,
-    paddingBottom: 10,
-    paddingTop: 10,
+    height: 64,
+    paddingBottom: 6,
+    paddingTop: 6,
     backgroundColor: THEME.colors.surface.primary,
     borderTopColor: THEME.colors.border.dark,
   },
   tabLabel: {
-    fontSize: THEME.typography.fontSize.sm,
+    fontSize: 10,
     marginTop: 2,
   },
-  icon: {
-    fontSize: 22,
-  },
+  tabIcon: { marginTop: 1 },
 });

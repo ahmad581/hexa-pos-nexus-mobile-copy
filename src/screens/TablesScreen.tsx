@@ -12,6 +12,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import MaterialIcon from '../lib/Icon';
+import AppHeader from '../components/AppHeader';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../hooks/useAuth';
 import { useBranch } from '../hooks/useBranch';
@@ -97,6 +98,7 @@ export default function TablesScreen() {
   if (!branchId) {
     return (
       <SafeAreaView style={styles.container}>
+        <AppHeader title="Tables" subtitle={t('tables.noBranch', 'No branch selected')} />
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyText}>{t('tables.noBranch', 'No branch selected')}</Text>
         </View>
@@ -188,6 +190,7 @@ export default function TablesScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <AppHeader title="Tables" subtitle={`${visibleTables.length} tables`} />
       {!isHallManager?.() && (
         <View style={styles.headerBar}>
           <Pressable style={styles.addButton} onPress={() => setShowAdd(true)}>
