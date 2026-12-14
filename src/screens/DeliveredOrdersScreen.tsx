@@ -383,7 +383,7 @@ const DeliveredOrdersScreen = () => {
         accessibilityRole="button"
         accessibilityLabel="View order details"
       >
-        <MaterialIcon name="visibility" size={18} color={COLORS.text.primary} />
+        <MaterialIcon name="eye-outline" size={18} color={COLORS.text.primary} />
       </TouchableOpacity>
     </View>
   );
@@ -713,7 +713,7 @@ const DeliveredOrdersScreen = () => {
                             accessibilityRole="button"
                             accessibilityLabel={`View order ${orderLabel} details`}
                           >
-                            <MaterialIcon name="visibility" size={18} color={COLORS.text.primary} />
+                            <MaterialIcon name="eye-outline" size={18} color={COLORS.text.primary} />
                           </TouchableOpacity>
                         </View>
                       );

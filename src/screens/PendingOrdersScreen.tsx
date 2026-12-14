@@ -4,7 +4,7 @@ import {
   ActivityIndicator, Modal, Alert,
 } from 'react-native';
 import MaterialIcon from '../lib/Icon';
-import { COLORS, TYPOGRAPHY, SPACING } from '../theme';
+import { COLORS, TYPOGRAPHY, SPACING, THEME } from '../theme';
 import AppHeader from '../components/AppHeader';
 import {
   fetchDeliveryOrders, fetchCurrentBranchId, updateDeliveryOrderStatus,
@@ -15,13 +15,20 @@ import OrderDetailsModal from '../components/OrderDetailsModal';
 
 type PendingOrder = {
   id: string; orderId: string; customer: string; total: number;
-  createdAt: string; address: string; order_seq: string;
+  createdAt: string;
 };
 
-const formatAddress = (row: any) => {
-  const parts = [row.delivery_address, row.delivery_city].filter(Boolean);
-  const base = parts.join(', ');
-  return row.delivery_notes ? `${base}${base ? ' — ' : ''}${row.delivery_notes}` : base;
+const formatOrderTimestamp = (value: string | null) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const datePart = date.toLocaleDateString('en-GB');
+  const timePart = date.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return `${datePart} · ${timePart}`;
 };
 
 const PendingOrdersScreen = () => {
@@ -50,12 +57,10 @@ const PendingOrdersScreen = () => {
       const rows = await fetchDeliveryOrders('pending', branchId);
       setOrders(rows.map((row: any) => ({
         id: row.id,
-        orderId: row.order_number || (row.order_seq ? `#${row.order_seq}` : row.id.slice(0, 8)),
+        orderId: row.order_seq ? `#${row.order_seq}` : row.order_number || row.id.slice(0, 8),
         customer: row.customer_name || 'Customer',
         total: Number(row.total_amount ?? 0),
-        createdAt: row.created_at ? new Date(row.created_at).toLocaleString() : '',
-        address: formatAddress(row),
-        order_seq: row.order_seq || '',
+        createdAt: formatOrderTimestamp(row.created_at),
       })));
     } catch (err: any) {
       setError(err.message || 'Unable to load pending delivery orders');
@@ -98,36 +103,39 @@ const PendingOrdersScreen = () => {
       <View style={styles.orderCard}>
         <View style={styles.orderHeader}>
           <View style={styles.orderIdentity}>
-            <Text style={styles.orderId}>{item.customer}</Text>
-            <Text style={styles.orderNumber}>{item.orderId}</Text>
+            <Text style={styles.orderId} numberOfLines={1}>{item.customer}</Text>
+            <Text style={styles.orderNumber} numberOfLines={1}>
+              {item.orderId}{item.createdAt ? ` · ${item.createdAt}` : ''}
+            </Text>
           </View>
           <Text style={styles.total}>${item.total.toFixed(2)}</Text>
         </View>
 
-        {!!item.address && <Text style={styles.addressText}>{item.address}</Text>}
+        <View style={styles.waitingBadge}>
+          <Text style={styles.waitingBadgeText}>Waiting</Text>
+        </View>
 
         <View style={styles.actionsRow}>
-          <Text style={styles.createdAt}>{item.createdAt}</Text>
           <TouchableOpacity
-            style={styles.viewButton}
+            style={styles.cardActionButton}
             onPress={() => setDetailsOrderId(item.id)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
             accessibilityLabel="View order details"
           >
-            <MaterialIcon name="visibility" size={18} color={COLORS.text.secondary} />
-            <Text style={styles.viewButtonText}>Details</Text>
+            <MaterialIcon name="eye-outline" size={18} color={COLORS.text.primary} />
           </TouchableOpacity>
 
           {canManage && (
             <TouchableOpacity
-              style={styles.assignButton}
+              style={[styles.cardActionButton, styles.assignButton]}
               onPress={() => openAssignModal(item.id)}
               disabled={isUpdating}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
               accessibilityLabel="Assign driver"
             >
-              <MaterialIcon name="assign" size={18} color={COLORS.surface.primary} />
-              <Text style={styles.assignButtonText}>Assign</Text>
+              <MaterialIcon name="person-add" size={18} color={COLORS.surface.primary} />
             </TouchableOpacity>
           )}
         </View>
@@ -207,20 +215,26 @@ const PendingOrdersScreen = () => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background.primary },
   driverPhone: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary, marginTop: 2 },
-  listContent: { width: '100%', maxWidth: 900, alignSelf: 'center', padding: SPACING.lg },
-  orderCard: { backgroundColor: COLORS.surface.primary, borderRadius: 12, padding: SPACING.md, marginBottom: SPACING.md, borderWidth: 1, borderColor: COLORS.border.light, borderLeftWidth: 4, borderLeftColor: COLORS.warning },
-  orderHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
-  orderIdentity: { flex: 1, marginRight: SPACING.md },
-  orderId: { fontSize: TYPOGRAPHY.fontSize.md, fontWeight: TYPOGRAPHY.fontWeight.semibold as any, color: COLORS.text.primary },
-  orderNumber: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary, marginTop: 2 },
-  total: { fontSize: TYPOGRAPHY.fontSize.lg, fontWeight: TYPOGRAPHY.fontWeight.bold as any, color: COLORS.primary.main },
-  addressText: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginBottom: SPACING.sm },
-  createdAt: { flex: 1, fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary },
-  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginTop: SPACING.sm, paddingTop: SPACING.sm, borderTopWidth: 1, borderTopColor: COLORS.border.light },
-  viewButton: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md, borderRadius: 8, backgroundColor: COLORS.background.primary },
-  viewButtonText: { color: COLORS.text.secondary, fontSize: TYPOGRAPHY.fontSize.xs, fontWeight: TYPOGRAPHY.fontWeight.medium as any },
-  assignButton: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md, borderRadius: 8, backgroundColor: COLORS.primary.main },
-  assignButtonText: { color: COLORS.surface.primary, fontSize: TYPOGRAPHY.fontSize.xs, fontWeight: TYPOGRAPHY.fontWeight.semibold as any },
+  listContent: { width: '100%', maxWidth: 900, alignSelf: 'center', paddingHorizontal: SPACING.md, paddingTop: SPACING.md, paddingBottom: SPACING.lg },
+  orderCard: {
+    backgroundColor: COLORS.surface.primary,
+    borderRadius: 16,
+    padding: SPACING.sm,
+    marginBottom: SPACING.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border.light,
+    ...THEME.shadows.shadowSm,
+  },
+  orderHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: SPACING.xs },
+  orderIdentity: { flex: 1, marginRight: SPACING.sm },
+  orderId: { fontSize: TYPOGRAPHY.fontSize.xs, fontWeight: TYPOGRAPHY.fontWeight.semibold as any, color: COLORS.text.primary },
+  orderNumber: { fontSize: 10, color: COLORS.text.secondary, marginTop: 4 },
+  total: { fontSize: TYPOGRAPHY.fontSize.md, fontWeight: TYPOGRAPHY.fontWeight.bold as any, color: COLORS.primary.main },
+  waitingBadge: { alignSelf: 'flex-start', borderRadius: 10, backgroundColor: '#FEF3C7', paddingHorizontal: SPACING.sm, paddingVertical: 3, marginBottom: SPACING.sm },
+  waitingBadgeText: { color: '#92400E', fontSize: 10, fontWeight: TYPOGRAPHY.fontWeight.semibold as any },
+  actionsRow: { flexDirection: 'row', gap: SPACING.xs },
+  cardActionButton: { flex: 1, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: COLORS.background.primary },
+  assignButton: { backgroundColor: COLORS.primary.dark },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: SPACING.lg },
   errorText: { color: COLORS.error, fontSize: TYPOGRAPHY.fontSize.sm, textAlign: 'center' },

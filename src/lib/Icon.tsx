@@ -25,6 +25,7 @@ const emojiMap: Record<string, string> = {
   visibility: 'view',
   'eye-outline': '◉',
   person: '👤',
+  'person-add': '👤+',
   call: 'call',
   'phone-handset': '☎',
   'swap-horiz': '⇄',
