@@ -199,7 +199,7 @@ const OrdersInDeliveryScreen = () => {
       setIsUpdating(true);
       try {
         const delivered = orders.find(o => o.id === id);
-        await updateDeliveryOrderStatus(id, 'delivered', { driverId: employeeId });
+        await updateDeliveryOrderStatus(id, 'delivered');
         if (isDriver && employeeId && delivered) {
           await appendToTally(employeeId, id, delivered.total);
         }
@@ -271,6 +271,15 @@ const OrdersInDeliveryScreen = () => {
         >
           <MaterialIcon name="eye-outline" size={18} color={COLORS.text.primary} />
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.cardActionButton, styles.callButton]}
+          onPress={() => callClient(item.customerPhone)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Call client"
+        >
+          <MaterialIcon name="phone-handset" size={18} color={COLORS.surface.primary} />
+        </TouchableOpacity>
         {canManage ? (
           <TouchableOpacity
             style={styles.cardActionButton}
@@ -296,15 +305,6 @@ const OrdersInDeliveryScreen = () => {
         ) : (
           <View style={styles.cardActionButton} />
         )}
-        <TouchableOpacity
-          style={[styles.cardActionButton, styles.callButton]}
-          onPress={() => callClient(item.customerPhone)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          accessibilityRole="button"
-          accessibilityLabel="Call client"
-        >
-          <MaterialIcon name="phone-handset" size={18} color={COLORS.surface.primary} />
-        </TouchableOpacity>
       </View>
     </View>
   );

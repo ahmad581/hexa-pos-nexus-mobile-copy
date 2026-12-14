@@ -59,7 +59,7 @@ export default function MainTabNavigator() {
     if (isSuperManager || isManager) return ['Pending', 'InDelivery', 'Delivered', 'Tables', 'Profile'];
     if (isHallManager) return ['Tables', 'Profile'];
     if (isDriverManager) return ['Pending', 'InDelivery', 'Delivered', 'Profile'];
-    if (isDriver) return ['InDelivery', 'Profile'];
+    if (isDriver) return ['InDelivery', 'Delivered', 'Profile'];
     return ['Profile'];
   }, [isManager, isSuperManager, isHallManager, isDriverManager, isDriver]);
 

@@ -28,6 +28,7 @@ import {
   subscribeDeliveryOrders,
 } from '../services/orderService';
 import OrderDetailsModal from '../components/OrderDetailsModal';
+import { useWorkSession } from '../hooks/useWorkSession';
 
 type DeliveredOrder = {
   id: string;
@@ -162,6 +163,7 @@ const DeliveredOrdersScreen = () => {
   const [isUpdating, setIsUpdating] = useState(false);
   const [detailsOrderId, setDetailsOrderId] = useState<string | null>(null);
   const [role, setRole] = useState<AppRole | null>(null);
+  const { employeeId, isLoading: isSessionLoading, loadError: sessionError } = useWorkSession();
   const isDriver = role === 'Driver';
   const canManage = canManageDeliveries(role) && !isDriver;
 
@@ -193,7 +195,14 @@ const DeliveredOrdersScreen = () => {
       ]);
       setRole(currentRole);
       if (!branchId) throw new Error('Branch context is missing. Cannot load delivered orders.');
-      const rows = await fetchDeliveryOrders('delivered', branchId);
+      let driverId: string | undefined;
+      if (currentRole === 'Driver') {
+        if (!employeeId) {
+          throw new Error(sessionError || 'Your driver account is not linked to an employee record.');
+        }
+        driverId = employeeId;
+      }
+      const rows = await fetchDeliveryOrders('delivered', branchId, driverId);
 
       const ids = Array.from(new Set(rows.map((r: any) => r.driver_id).filter(Boolean)));
       let nameById: Record<string, string> = {};
@@ -232,15 +241,16 @@ const DeliveredOrdersScreen = () => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [employeeId, sessionError]);
 
   useEffect(() => {
+    if (isSessionLoading) return;
     loadOrders();
     const unsubscribe = subscribeDeliveryOrders(loadOrders, 'delivered');
     return () => {
       if (typeof unsubscribe === 'function') unsubscribe();
     };
-  }, [loadOrders]);
+  }, [loadOrders, isSessionLoading]);
 
   const loadCalcData = useCallback(async () => {
     setCalcLoading(true);
@@ -248,8 +258,11 @@ const DeliveredOrdersScreen = () => {
     try {
       const branchId = await fetchCurrentBranchId();
       if (!branchId) throw new Error('Branch context is missing.');
+      if (isDriver && !employeeId) {
+        throw new Error(sessionError || 'Your driver account is not linked to an employee record.');
+      }
 
-      const { data: ordersData, error: ordersErr } = await supabase
+      let ordersQuery = supabase
         .from('orders')
         .select(
           'id, order_seq, customer_name, created_at, total_amount, delivery_fee, driver_id, delivered_at, status'
@@ -258,6 +271,10 @@ const DeliveredOrdersScreen = () => {
         .eq('status', 'completed')
         .not('delivery_place_id', 'is', null)
         .not('delivered_at', 'is', null);
+      if (isDriver && employeeId) {
+        ordersQuery = ordersQuery.eq('driver_id', employeeId);
+      }
+      const { data: ordersData, error: ordersErr } = await ordersQuery;
       if (ordersErr) throw ordersErr;
 
       const normalized: CalcOrder[] = (ordersData || []).map((o: any) => ({
@@ -272,35 +289,53 @@ const DeliveredOrdersScreen = () => {
       }));
       setCalcOrders(normalized);
 
-      const { data: empRows, error: empErr } = await supabase
-        .from('employees')
-        .select('id, first_name, last_name, position, role, is_active, branch_id')
-        .eq('branch_id', branchId)
-        .eq('is_active', true)
-        .order('first_name', { ascending: true });
-      if (empErr) throw empErr;
+      if (isDriver && employeeId) {
+        const { data: employee, error: employeeError } = await supabase
+          .from('employees')
+          .select('id, first_name, last_name')
+          .eq('id', employeeId)
+          .eq('branch_id', branchId)
+          .maybeSingle();
+        if (employeeError) throw employeeError;
+        setCalcDrivers(
+          employee
+            ? [{
+                id: employee.id,
+                name: `${employee.first_name ?? ''} ${employee.last_name ?? ''}`.trim() || 'Driver',
+              }]
+            : []
+        );
+      } else {
+        const { data: empRows, error: empErr } = await supabase
+          .from('employees')
+          .select('id, first_name, last_name, position, role, is_active, branch_id')
+          .eq('branch_id', branchId)
+          .eq('is_active', true)
+          .order('first_name', { ascending: true });
+        if (empErr) throw empErr;
 
-      const drivers: DriverOption[] = (empRows || [])
-        .filter((e: any) => {
-          const p = (e.position || '').toLowerCase().trim();
-          const r = (e.role || '').toLowerCase().trim();
-          return p === 'driver' || r === 'driver';
-        })
-        .map((e: any) => ({
-          id: e.id,
-          name: `${e.first_name ?? ''} ${e.last_name ?? ''}`.trim() || 'Driver',
-        }));
-      setCalcDrivers(drivers);
+        const drivers: DriverOption[] = (empRows || [])
+          .filter((e: any) => {
+            const p = (e.position || '').toLowerCase().trim();
+            const r = (e.role || '').toLowerCase().trim();
+            return p === 'driver' || r === 'driver';
+          })
+          .map((e: any) => ({
+            id: e.id,
+            name: `${e.first_name ?? ''} ${e.last_name ?? ''}`.trim() || 'Driver',
+          }));
+        setCalcDrivers(drivers);
+      }
     } catch (e: any) {
       setCalcError(e.message ?? 'Failed to load calculator data');
     } finally {
       setCalcLoading(false);
     }
-  }, []);
+  }, [employeeId, isDriver, sessionError]);
 
   const openCalculator = () => {
     setCalcVisible(true);
-    setSelectedDriverId('all');
+    setSelectedDriverId(isDriver ? employeeId ?? '' : 'all');
     setSelectedRange('today');
     setIsDriverPickerOpen(false);
     setStartDate(startOfDay(new Date()));
@@ -317,11 +352,12 @@ const DeliveredOrdersScreen = () => {
           if (startDate && d < startDate) return false;
           if (endDate && d > endDate) return false;
         }
+        if (isDriver && (!employeeId || o.driver_id !== employeeId)) return false;
         if (selectedDriverId === 'all') return true;
         if (selectedDriverId === 'unassigned') return !o.driver_id;
         return o.driver_id === selectedDriverId;
       }),
-    [calcOrders, startDate, endDate, selectedDriverId]
+    [calcOrders, startDate, endDate, selectedDriverId, employeeId, isDriver]
   );
 
   const totals = useMemo(() => {
@@ -598,52 +634,56 @@ const DeliveredOrdersScreen = () => {
                 />
               )}
 
-              <Text style={styles.calcLabel}>Driver</Text>
-              <TouchableOpacity
-                style={styles.driverSelect}
-                onPress={() => setIsDriverPickerOpen((open) => !open)}
-                accessibilityRole="button"
-                accessibilityLabel={`Select driver, currently ${selectedDriverName}`}
-              >
-                <Text
-                  style={[
-                    styles.driverItemText,
-                    selectedDriverId !== 'all' && styles.driverItemTextActive,
-                  ]}
-                >
-                  {selectedDriverName}
-                </Text>
-                <MaterialIcon
-                  name={isDriverPickerOpen ? 'expand-less' : 'expand-more'}
-                  size={20}
-                  color={COLORS.primary.main}
-                />
-              </TouchableOpacity>
-              {isDriverPickerOpen && (
-                <View style={styles.driverOptions}>
-                  {driverPickerOptions.map((option) => (
-                    <TouchableOpacity
-                      key={option.id}
-                      style={styles.driverOption}
-                      onPress={() => {
-                        setSelectedDriverId(option.id);
-                        setIsDriverPickerOpen(false);
-                      }}
+              {!isDriver && (
+                <>
+                  <Text style={styles.calcLabel}>Driver</Text>
+                  <TouchableOpacity
+                    style={styles.driverSelect}
+                    onPress={() => setIsDriverPickerOpen((open) => !open)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select driver, currently ${selectedDriverName}`}
+                  >
+                    <Text
+                      style={[
+                        styles.driverItemText,
+                        selectedDriverId !== 'all' && styles.driverItemTextActive,
+                      ]}
                     >
-                      <Text
-                        style={[
-                          styles.driverItemText,
-                          selectedDriverId === option.id && styles.driverItemTextActive,
-                        ]}
-                      >
-                        {option.name}
-                      </Text>
-                      {selectedDriverId === option.id && (
-                        <MaterialIcon name="check" size={18} color={COLORS.primary.main} />
-                      )}
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                      {selectedDriverName}
+                    </Text>
+                    <MaterialIcon
+                      name={isDriverPickerOpen ? 'expand-less' : 'expand-more'}
+                      size={20}
+                      color={COLORS.primary.main}
+                    />
+                  </TouchableOpacity>
+                  {isDriverPickerOpen && (
+                    <View style={styles.driverOptions}>
+                      {driverPickerOptions.map((option) => (
+                        <TouchableOpacity
+                          key={option.id}
+                          style={styles.driverOption}
+                          onPress={() => {
+                            setSelectedDriverId(option.id);
+                            setIsDriverPickerOpen(false);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.driverItemText,
+                              selectedDriverId === option.id && styles.driverItemTextActive,
+                            ]}
+                          >
+                            {option.name}
+                          </Text>
+                          {selectedDriverId === option.id && (
+                            <MaterialIcon name="check" size={18} color={COLORS.primary.main} />
+                          )}
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+                </>
               )}
 
               {calcLoading ? (

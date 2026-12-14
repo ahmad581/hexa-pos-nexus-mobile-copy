@@ -107,12 +107,13 @@ export const fetchDrivers = async (branchId: string): Promise<Driver[]> => {
 export const fetchDeliveryOrders = async (
   status: DeliveryStatus,
   branchId: string,
+  driverId?: string,
 ) => {
   if (!branchId) return [];
 
   const dbStatus = STATUS_MAP[status] ?? status;
 
-  const { data, error } = await supabase
+  let query = supabase
     .from('orders')
     .select(`
       id,
@@ -137,6 +138,10 @@ export const fetchDeliveryOrders = async (
     .not('delivery_place_id', 'is', null)
     .order('created_at', { ascending: false });
 
+  if (driverId) query = query.eq('driver_id', driverId);
+
+  const { data, error } = await query;
+
   if (error) throw error;
   return data ?? [];
 };
@@ -146,13 +151,54 @@ export async function updateDeliveryOrderStatus(
   next: DeliveryStatus,
   opts?: { driverId?: string | null }
 ) {
-  console.log('opt>>>', opts);
-  
-  const patch: Record<string, any> = { status: STATUS_MAP[next] };
   if (next === 'delivered') {
-    patch.delivered_at = new Date().toISOString();
-    patch.driver_id = opts?.driverId ?? null;
+    const role = await fetchCurrentUserRole();
+    if (role !== 'Driver') {
+      throw new Error('Only drivers can mark orders as delivered.');
+    }
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError) throw authError;
+    if (!user?.email) throw new Error('Unable to identify the current driver.');
+
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('email')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (profileError) throw profileError;
+
+    const { data: employee, error: employeeError } = await supabase
+      .from('employees')
+      .select('id')
+      .eq('email', profile?.email || user.email)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (employeeError) throw employeeError;
+    if (!employee) throw new Error('The current driver is not linked to an active employee.');
+
+    const { data, error } = await supabase
+      .from('orders')
+      .update({
+        status: STATUS_MAP.delivered,
+        delivered_at: new Date().toISOString(),
+      })
+      .eq('id', orderId)
+      .eq('status', STATUS_MAP.in_delivery)
+      .eq('driver_id', employee.id)
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) {
+      throw new Error('This order is not assigned to you or is no longer in delivery.');
+    }
+    return;
   }
+
+  const patch: Record<string, any> = { status: STATUS_MAP[next] };
   if (next === 'in_delivery' && opts && 'driverId' in opts) {
     patch.driver_id = opts.driverId;
   }
