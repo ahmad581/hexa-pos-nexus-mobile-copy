@@ -23,8 +23,11 @@ const emojiMap: Record<string, string> = {
   expand_more: '▾',
   expand_less: '▴',
   visibility: 'view',
+  'eye-outline': '◉',
   person: '👤',
   call: 'call',
+  'phone-handset': '☎',
+  'swap-horiz': '⇄',
   'more-vert': '⋮',
   phone: 'phone',
   close: '✕',
@@ -36,6 +39,11 @@ const emojiMap: Record<string, string> = {
 };
 
 let NativeMaterialIcons: any = null;
+const nativeIconAliases: Record<string, string> = {
+  'eye-outline': 'visibility',
+  'phone-handset': 'call',
+};
+
 try {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const icons = require('@expo/vector-icons');
@@ -47,7 +55,7 @@ try {
 export default function MaterialIcon({ name, size = 16, color = '#000' }: Props) {
   const isWeb = Platform?.OS === 'web' || typeof window !== 'undefined';
   if (!isWeb && NativeMaterialIcons) {
-    return <NativeMaterialIcons name={name} size={size} color={color} />;
+    return <NativeMaterialIcons name={nativeIconAliases[name] || name} size={size} color={color} />;
   }
 
   const emoji = emojiMap[name] || '•';

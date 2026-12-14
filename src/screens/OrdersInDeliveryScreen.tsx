@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MaterialIcon from '../lib/Icon';
-import { COLORS, TYPOGRAPHY, SPACING } from '../theme';
+import { COLORS, TYPOGRAPHY, SPACING, THEME } from '../theme';
 import AppHeader from '../components/AppHeader';
 import { supabase, fetchDriverDailyOrders  } from '../lib/supabase';
 import {
@@ -26,6 +26,19 @@ const formatAddress = (row: any) => {
   const parts = [row.delivery_address, row.delivery_city].filter(Boolean);
   const base = parts.join(', ');
   return row.delivery_notes ? `${base}${base ? ' — ' : ''}${row.delivery_notes}` : base;
+};
+
+const formatOrderTimestamp = (value: string | null) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const datePart = date.toLocaleDateString('en-GB');
+  const timePart = date.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return `${datePart} · ${timePart}`;
 };
 
 const fetchCurrentEmployeeId = async (): Promise<string | null> => {
@@ -113,17 +126,17 @@ const OrdersInDeliveryScreen = () => {
 
       setOrders(rows.map((row: any) => ({
         id: row.id,
-        orderId: row.order_number || (row.order_seq ? `#${row.order_seq}` : row.id.slice(0, 8)),
+        orderId: row.order_seq ? `#${row.order_seq}` : row.order_number || row.id.slice(0, 8),
         customer: row.customer_name || 'Customer',
         customerPhone: row.customer_phone ?? null,
         driverId: row.driver_id ?? null,
         driver: row.driver_id ? (nameById[row.driver_id] ?? 'Assigned') : 'Unassigned',
         total: Number(row.total_amount ?? 0),
-        pickupTime: row.created_at ? new Date(row.created_at).toLocaleString() : '',
+        pickupTime: formatOrderTimestamp(row.created_at),
         estimatedDelivery: 'In transit',
         address: formatAddress(row),
         order_seq: row.order_seq ?? '',
-        createdAt: row.created_at ? new Date(row.created_at).toLocaleString() : '',
+        createdAt: formatOrderTimestamp(row.created_at),
       })));
     } catch (err: any) {
       setError(err.message || 'Unable to load delivery orders');
@@ -231,64 +244,67 @@ const OrdersInDeliveryScreen = () => {
     <View style={styles.orderCard}>
       <View style={styles.orderHeader}>
         <View style={styles.orderIdentity}>
-          <Text style={styles.orderId}>{item.customer}</Text>
-          <Text style={styles.orderNumber}>{item.orderId}</Text>
+          <Text style={styles.orderId} numberOfLines={1}>{item.customer}</Text>
+          <Text style={styles.orderNumber} numberOfLines={1}>
+            {item.orderId}{item.createdAt ? ` · ${item.createdAt}` : ''}
+          </Text>
         </View>
         <Text style={styles.total}>${item.total.toFixed(2)}</Text>
       </View>
 
       <View style={styles.deliveryInfo}>
-        <MaterialIcon name="person" size={16} color={COLORS.text.tertiary} />
-        <Text style={styles.driver}>{item.driver}</Text>
+        <View style={styles.statusBadge}>
+          <Text style={styles.statusBadgeText}>On the way</Text>
+        </View>
+        <View style={styles.driverBadge}>
+          <Text style={styles.driverBadgeText} numberOfLines={1}>{item.driver}</Text>
+        </View>
       </View>
-      {!!item.address && <Text style={styles.addressText}>{item.address}</Text>}
 
       <View style={styles.actionsRow}>
-        <Text style={styles.footerText}>{item.createdAt}</Text>
         <TouchableOpacity
-          style={styles.viewButton}
+          style={styles.cardActionButton}
           onPress={() => setDetailsOrderId(item.id)}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
           accessibilityLabel="View order details"
         >
-          <MaterialIcon name="visibility" size={18} color={COLORS.text.secondary} />
-          <Text style={styles.viewButtonText}>Details</Text>
+          <MaterialIcon name="eye-outline" size={18} color={COLORS.text.primary} />
         </TouchableOpacity>
-
-        {canManage && (
+        {canManage ? (
           <TouchableOpacity
-            style={styles.actionButton}
+            style={styles.cardActionButton}
             onPress={() => openAssignModal(item.id)}
             disabled={isUpdating}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
             accessibilityLabel="Reassign driver"
           >
-            <MaterialIcon name="send to" size={18} color={COLORS.primary.main} />
+            <MaterialIcon name="swap-horiz" size={18} color={COLORS.text.primary} />
           </TouchableOpacity>
-        )}
-
-        {item.customerPhone ? (
+        ) : isDriver ? (
           <TouchableOpacity
-            style={styles.actionButton}
-            onPress={() => callClient(item.customerPhone)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Call client"
-          >
-            <MaterialIcon name="call" size={18} color={COLORS.primary.main} />
-          </TouchableOpacity>
-        ) : null}
-
-        {isDriver && (
-          <TouchableOpacity
-            style={styles.actionButton}
+            style={styles.cardActionButton}
             onPress={() => markDelivered(item.id)}
             disabled={isUpdating}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
             accessibilityLabel="Mark delivered"
           >
-            <MaterialIcon name="check-circle" size={18} color={COLORS.success} />
+            <MaterialIcon name="swap-horiz" size={18} color={COLORS.text.primary} />
           </TouchableOpacity>
+        ) : (
+          <View style={styles.cardActionButton} />
         )}
+        <TouchableOpacity
+          style={[styles.cardActionButton, styles.callButton]}
+          onPress={() => callClient(item.customerPhone)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Call client"
+        >
+          <MaterialIcon name="phone-handset" size={18} color={COLORS.surface.primary} />
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -376,21 +392,29 @@ const OrdersInDeliveryScreen = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background.primary },
-  listContent: { width: '100%', maxWidth: 900, alignSelf: 'center', padding: SPACING.lg },
-  orderCard: { backgroundColor: COLORS.surface.primary, borderRadius: 12, padding: SPACING.md, marginBottom: SPACING.md, borderWidth: 1, borderColor: COLORS.border.light, borderLeftWidth: 4, borderLeftColor: COLORS.info },
-  orderHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
-  orderIdentity: { flex: 1, marginRight: SPACING.md },
-  orderId: { fontSize: TYPOGRAPHY.fontSize.md, fontWeight: TYPOGRAPHY.fontWeight.semibold as any, color: COLORS.text.primary },
-  orderNumber: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary, marginTop: 2 },
-  deliveryInfo: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.xs },
-  driver: { fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.secondary, marginLeft: SPACING.xs },
-  total: { fontSize: TYPOGRAPHY.fontSize.lg, fontWeight: TYPOGRAPHY.fontWeight.bold as any, color: COLORS.primary.main },
-  addressText: { fontSize: TYPOGRAPHY.fontSize.sm, color: COLORS.text.secondary, marginBottom: SPACING.sm },
-  footerText: { flex: 1, fontSize: TYPOGRAPHY.fontSize.xs, color: COLORS.text.tertiary },
-  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginTop: SPACING.sm, paddingTop: SPACING.sm, borderTopWidth: 1, borderTopColor: COLORS.border.light },
-  viewButton: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md, borderRadius: 8, backgroundColor: COLORS.background.primary },
-  viewButtonText: { color: COLORS.text.secondary, fontSize: TYPOGRAPHY.fontSize.xs, fontWeight: TYPOGRAPHY.fontWeight.medium as any },
-  actionButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: COLORS.background.primary },
+  listContent: { width: '100%', maxWidth: 900, alignSelf: 'center', paddingHorizontal: SPACING.md, paddingTop: SPACING.md, paddingBottom: SPACING.lg },
+  orderCard: {
+    backgroundColor: COLORS.surface.primary,
+    borderRadius: 16,
+    padding: SPACING.sm,
+    marginBottom: SPACING.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border.light,
+    ...THEME.shadows.shadowSm,
+  },
+  orderHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: SPACING.xs },
+  orderIdentity: { flex: 1, marginRight: SPACING.sm },
+  orderId: { fontSize: TYPOGRAPHY.fontSize.xs, fontWeight: TYPOGRAPHY.fontWeight.semibold as any, color: COLORS.text.primary },
+  orderNumber: { fontSize: 10, color: COLORS.text.secondary, marginTop: 4 },
+  deliveryInfo: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, marginBottom: SPACING.sm },
+  statusBadge: { borderRadius: 10, backgroundColor: '#E8F0FF', paddingHorizontal: SPACING.sm, paddingVertical: 3 },
+  statusBadgeText: { color: COLORS.info, fontSize: 10, fontWeight: TYPOGRAPHY.fontWeight.semibold as any },
+  driverBadge: { maxWidth: 140, borderRadius: 10, backgroundColor: COLORS.background.primary, paddingHorizontal: SPACING.sm, paddingVertical: 3 },
+  driverBadgeText: { color: COLORS.text.secondary, fontSize: 10, fontWeight: TYPOGRAPHY.fontWeight.medium as any },
+  total: { fontSize: TYPOGRAPHY.fontSize.md, fontWeight: TYPOGRAPHY.fontWeight.bold as any, color: COLORS.primary.main },
+  actionsRow: { flexDirection: 'row', gap: SPACING.xs },
+  cardActionButton: { flex: 1, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: COLORS.background.primary },
+  callButton: { backgroundColor: COLORS.primary.main },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: SPACING.lg },
   errorText: { color: COLORS.error, fontSize: TYPOGRAPHY.fontSize.sm, textAlign: 'center' },

@@ -21,8 +21,8 @@ type ProfileNavigation = {
 };
 
 type AppHeaderProps = {
-  title: string;
-  subtitle: string;
+  title?: string;
+  subtitle?: string;
   rightAction?: React.ReactNode;
 };
 
@@ -96,10 +96,14 @@ export default function AppHeader({ title, subtitle, rightAction }: AppHeaderPro
           >
             <MaterialIcon name="menu" size={24} color={COLORS.text.primary} />
           </TouchableOpacity>
-          <View style={styles.titleContainer}>
-            <Text style={styles.title}>{title}</Text>
-            <Text style={styles.subtitle}>{subtitle}</Text>
-          </View>
+          {title || subtitle ? (
+            <View style={styles.titleContainer}>
+              {!!title && <Text style={styles.title}>{title}</Text>}
+              {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+            </View>
+          ) : (
+            <View style={styles.titleSpacer} />
+          )}
           <CheckInOutButton />
           {rightAction}
         </View>
@@ -186,6 +190,9 @@ const styles = StyleSheet.create({
   titleContainer: {
     flex: 1,
     marginLeft: SPACING.md,
+  },
+  titleSpacer: {
+    flex: 1,
   },
   title: {
     color: COLORS.text.primary,
